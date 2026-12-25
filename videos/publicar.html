@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://www.googleapis.com">
+<title>Publicar</title>
+<style>body{font:19px/1.5 system-ui,sans-serif;max-width:34rem;margin:22vh auto 0;padding:0 1.4rem;color:#17102e;background:#fff;text-align:center}h1{font-size:1.9rem;line-height:1.2;margin:0 0 .6rem}a,button{display:inline-block;margin-top:1rem;padding:.8rem 1.4rem;border:0;border-radius:999px;background:#5b1e9c;color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}[hidden]{display:none}@media(prefers-color-scheme:dark){body{background:#17102e;color:#f4f0ff}a,button{background:#ffd700;color:#17102e}}</style>
+</head>
+<body>
+<h1 id="titulo" aria-live="polite">Publicando…</h1>
+<p id="texto">No cierres esta página.</p>
+<a id="ver" hidden>Ver el Short</a>
+<button id="otra" hidden>Intentar otra vez</button>
+<script>
+const $ = id => document.getElementById(id);
+const decir = (titulo, texto) => { $('titulo').textContent = titulo; $('texto').textContent = texto; };
+function datos() {
+  try {
+    const [url, total] = JSON.parse(atob(location.hash.slice(1).replace(/-/g, '+').replace(/_/g, '/')));
+    const u = new URL(url);
+    if (u.origin === 'https://www.googleapis.com' && u.pathname.startsWith('/upload/youtube/') && total > 16) return { url, total };
+  } catch (e) {}
+  return null;
+}
+async function publicar() {
+  $('otra').hidden = true;
+  const d = datos();
+  if (!d) return decir('Falta el enlace del video', 'Abre esta página desde el botón «Publicar ya» de Telegram.');
+  decir('Publicando…', 'No cierres esta página.');
+  try {
+    const r = await fetch(d.url, { method: 'PUT', body: new Uint8Array(16),
+      headers: { 'Content-Range': `bytes ${d.total - 16}-${d.total - 1}/${d.total}` } });
+    if (r.ok) {
+      const v = await r.json();
+      const publico = v.status && v.status.privacyStatus === 'public';
+      decir(publico ? '¡Publicado!' : 'Subido, pero no quedó público',
+        publico ? 'YouTube puede tardar unos minutos en procesarlo.' : 'Cámbialo a público en YouTube Studio.');
+      $('ver').href = 'https://youtube.com/shorts/' + encodeURIComponent(v.id);
+      $('ver').hidden = false;
+      return;
+    }
+    if (r.status === 404 || r.status === 410) return decir('Este enlace ya se usó o venció',
+      'Mira primero si el video ya está en el canal. Si no está, toca «El enlace no funcionó» en Telegram.');
+    decir('YouTube no lo aceptó', `Respondió con el error ${r.status}.`);
+  } catch (e) {
+    decir('No se pudo conectar', 'Revisa tu internet.');
+  }
+  $('otra').hidden = false;
+}
+$('otra').onclick = publicar;
+publicar();
+</script>
+</body>
+</html>
